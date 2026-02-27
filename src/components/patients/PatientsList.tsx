@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useEffect, useState, useCallback } from "react";
+import { api } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { User, Mail, Phone, Eye } from "lucide-react";
@@ -12,28 +12,26 @@ const PatientsList = () => {
   const [selectedPatient, setSelectedPatient] = useState<string | null>(null);
   const { toast } = useToast();
 
-  useEffect(() => {
-    fetchPatients();
-  }, []);
+  const fetchPatients = useCallback(async () => {
+    try {
+      const data = await api.auth.listPatients();
+      setPatients(data || []);
+    } catch (error) {
 
-  const fetchPatients = async () => {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("role", "patient")
-      .order("created_at", { ascending: false });
-
-    if (error) {
       toast({
         variant: "destructive",
         title: "Error",
         description: "Failed to load patients",
       });
-    } else {
-      setPatients(data || []);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  };
+  }, [toast]);
+
+
+  useEffect(() => {
+    fetchPatients();
+  }, [fetchPatients]);
 
   if (loading) {
     return <div>Loading patients...</div>;
@@ -52,7 +50,7 @@ const PatientsList = () => {
             <div className="space-y-4">
               {patients.map((patient) => (
                 <div
-                  key={patient.id}
+                  key={patient._id}
                   className="border rounded-lg p-4 flex items-center justify-between hover:shadow-md transition-shadow"
                 >
                   <div className="flex items-center gap-4">
@@ -60,7 +58,7 @@ const PatientsList = () => {
                       <User className="h-5 w-5 text-primary" />
                     </div>
                     <div className="space-y-1">
-                      <h4 className="font-medium">{patient.full_name}</h4>
+                      <h4 className="font-medium">{patient.fullName}</h4>
                       <div className="flex items-center gap-4 text-sm text-muted-foreground">
                         <div className="flex items-center gap-1">
                           <Mail className="h-3 w-3" />
@@ -78,13 +76,14 @@ const PatientsList = () => {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setSelectedPatient(patient.id)}
+                    onClick={() => setSelectedPatient(patient._id)}
                   >
                     <Eye className="h-4 w-4 mr-2" />
                     View Details
                   </Button>
                 </div>
               ))}
+
             </div>
           )}
         </CardContent>

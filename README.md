@@ -1,5 +1,4 @@
-<<<<<<< HEAD
-# Welcome to your Lovable project
+# Welcome to your MediLink Project
 
 ## Project info
 
@@ -72,6 +71,6 @@ Yes, you can!
 To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
 
 Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
-=======
-# PATIENT-HEALTH-RECORD-MANAGMENT
->>>>>>> 5e016a8357d6706f03947e61e10a6c3208ded5b3
+
+# PATIENT-HEALTH-RECORD-MANAGEMENT
+

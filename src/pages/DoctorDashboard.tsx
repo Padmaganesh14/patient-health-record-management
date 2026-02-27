@@ -1,82 +1,65 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Users, Calendar, FileText, LogOut } from "lucide-react";
 import AppointmentList from "@/components/appointments/AppointmentList";
 import PatientsList from "@/components/patients/PatientsList";
-import type { User } from "@supabase/supabase-js";
+import { ModeToggle } from "@/components/mode-toggle";
+
 
 const DoctorDashboard = () => {
+
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ appointments: 0, patients: 0, reports: 0 });
 
   useEffect(() => {
     const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session) {
+      try {
+        console.log("DoctorDashboard: Checking auth...");
+        const profileData = await api.auth.getProfile();
+        console.log("DoctorDashboard: Profile data:", profileData);
+
+        if (!profileData || profileData.role !== "doctor") {
+          console.warn("DoctorDashboard: Not a doctor or no profile, redirecting...");
+          navigate(profileData?.role === "patient" ? "/patient" : "/auth");
+          return;
+        }
+
+        setProfile(profileData);
+        setUser(profileData);
+
+
+        const statsData = await api.dashboard.getStats();
+        setStats(statsData);
+
+        setLoading(false);
+      } catch (error) {
+        console.error("Auth error:", error);
         navigate("/auth");
-        return;
       }
-
-      setUser(session.user);
-
-      const { data: profileData } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", session.user.id)
-        .single();
-
-      if (profileData?.role !== "doctor") {
-        navigate("/patient");
-        return;
-      }
-
-      setProfile(profileData);
-      
-      // Fetch stats
-      const [appointmentsCount, patientsCount, reportsCount] = await Promise.all([
-        supabase.from("appointments").select("id", { count: "exact", head: true }),
-        supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "patient"),
-        supabase.from("medical_reports").select("id", { count: "exact", head: true }),
-      ]);
-
-      setStats({
-        appointments: appointmentsCount.count || 0,
-        patients: patientsCount.count || 0,
-        reports: reportsCount.count || 0,
-      });
-
-      setLoading(false);
     };
 
     checkAuth();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null);
-      if (!session) {
-        navigate("/auth");
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, toast]);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await api.auth.signOut();
+    localStorage.removeItem('user');
     toast({
       title: "Logged out",
       description: "You've been logged out successfully.",
     });
     navigate("/");
   };
+
+
 
   if (loading) {
     return (
@@ -92,12 +75,16 @@ const DoctorDashboard = () => {
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
           <div>
             <h1 className="text-2xl font-bold">MediLink</h1>
-            <p className="text-sm text-muted-foreground">Dr. {profile?.full_name}</p>
+            <p className="text-sm text-muted-foreground">Dr. {profile?.fullName}</p>
           </div>
-          <Button variant="outline" onClick={handleLogout}>
-            <LogOut className="mr-2 h-4 w-4" />
-            Logout
-          </Button>
+          <div className="flex items-center gap-4">
+            <ModeToggle />
+            <Button variant="outline" onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Logout
+            </Button>
+          </div>
+
         </div>
       </header>
 
@@ -135,7 +122,7 @@ const DoctorDashboard = () => {
         </div>
 
         <div className="space-y-6">
-          <AppointmentList userId={user?.id!} userRole="doctor" />
+          <AppointmentList userId={user?.id ?? ""} userRole="doctor" />
           <PatientsList />
         </div>
       </main>

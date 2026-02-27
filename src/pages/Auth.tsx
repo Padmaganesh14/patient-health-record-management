@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +21,7 @@ const loginSchema = z.object({
   password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
+
 const Auth = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -30,7 +31,7 @@ const Auth = () => {
   const handleSignup = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
-    
+
     try {
       const data = signupSchema.parse({
         email: formData.get("signup-email"),
@@ -40,20 +41,9 @@ const Auth = () => {
       });
 
       setLoading(true);
-      const { error } = await supabase.auth.signUp({
-        email: data.email,
-        password: data.password,
-        options: {
-          data: {
-            full_name: data.fullName,
-            role: role,
-            phone: data.phone,
-          },
-          emailRedirectTo: `${window.location.origin}/`,
-        },
-      });
+      const res = await api.auth.signup({ ...data, role });
 
-      if (error) throw error;
+      localStorage.setItem('user', JSON.stringify(res.user));
 
       toast({
         title: "Account created!",
@@ -82,7 +72,7 @@ const Auth = () => {
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
-    
+
     try {
       const data = loginSchema.parse({
         email: formData.get("login-email"),
@@ -90,25 +80,28 @@ const Auth = () => {
       });
 
       setLoading(true);
-      const { data: authData, error } = await supabase.auth.signInWithPassword({
-        email: data.email,
-        password: data.password,
-      });
+      const res = await api.auth.login(data);
 
-      if (error) throw error;
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", authData.user.id)
-        .single();
+      console.log("Login successful, user data:", res.user);
 
       toast({
         title: "Welcome back!",
         description: "You've been logged in successfully.",
       });
-      
-      navigate(profile?.role === "patient" ? "/patient" : "/doctor");
+
+      if (!res.user.role) {
+        console.error("User role is missing!");
+        toast({
+          variant: "destructive",
+          title: "Account Error",
+          description: "User role not found. Please contact support or try signing up again.",
+        });
+        return;
+      }
+
+      const targetPath = res.user.role === "patient" ? "/patient" : "/doctor";
+      console.log("Navigating to:", targetPath);
+      navigate(targetPath);
     } catch (error) {
       if (error instanceof z.ZodError) {
         toast({
@@ -128,6 +121,8 @@ const Auth = () => {
     }
   };
 
+
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
       <Card className="w-full max-w-md shadow-lg">
@@ -143,7 +138,7 @@ const Auth = () => {
               <TabsTrigger value="login">Login</TabsTrigger>
               <TabsTrigger value="signup">Sign Up</TabsTrigger>
             </TabsList>
-            
+
             <TabsContent value="login">
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="space-y-2">
@@ -170,7 +165,7 @@ const Auth = () => {
                 </Button>
               </form>
             </TabsContent>
-            
+
             <TabsContent value="signup">
               <form onSubmit={handleSignup} className="space-y-4">
                 <div className="space-y-2">
@@ -200,7 +195,7 @@ const Auth = () => {
                     id="full-name"
                     name="full-name"
                     type="text"
-                    placeholder="John Doe"
+                    placeholder="JD"
                     required
                   />
                 </div>
@@ -220,7 +215,7 @@ const Auth = () => {
                     id="phone"
                     name="phone"
                     type="tel"
-                    placeholder="+1234567890"
+                    placeholder="+91 8987878787"
                   />
                 </div>
                 <div className="space-y-2">

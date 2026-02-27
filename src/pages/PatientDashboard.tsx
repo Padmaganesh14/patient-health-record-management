@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
@@ -9,61 +9,59 @@ import AppointmentList from "@/components/appointments/AppointmentList";
 import BookAppointmentDialog from "@/components/appointments/BookAppointmentDialog";
 import MedicalReportsList from "@/components/reports/MedicalReportsList";
 import UploadReportDialog from "@/components/reports/UploadReportDialog";
-import type { User } from "@supabase/supabase-js";
+import { ModeToggle } from "@/components/mode-toggle";
+
 
 const PatientDashboard = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session) {
+      try {
+        console.log("PatientDashboard: Checking auth...");
+        const profileData = await api.auth.getProfile();
+        console.log("PatientDashboard: Profile data:", profileData);
+
+        if (!profileData) {
+          console.warn("PatientDashboard: No profile, redirecting to auth");
+          navigate("/auth");
+          return;
+        }
+
+        if (profileData.role !== "patient") {
+          console.warn("PatientDashboard: Not a patient, redirecting to doctor");
+          navigate("/doctor");
+          return;
+        }
+
+        setProfile(profileData);
+        setUser(profileData);
+
+        setLoading(false);
+      } catch (error) {
+        console.error("Auth error:", error);
         navigate("/auth");
-        return;
       }
-
-      setUser(session.user);
-
-      const { data: profileData } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", session.user.id)
-        .single();
-
-      if (profileData?.role !== "patient") {
-        navigate("/doctor");
-        return;
-      }
-
-      setProfile(profileData);
-      setLoading(false);
     };
 
     checkAuth();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null);
-      if (!session) {
-        navigate("/auth");
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, toast]);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await api.auth.signOut();
+    localStorage.removeItem('user');
     toast({
       title: "Logged out",
       description: "You've been logged out successfully.",
     });
     navigate("/");
   };
+
+
 
   if (loading) {
     return (
@@ -79,12 +77,16 @@ const PatientDashboard = () => {
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
           <div>
             <h1 className="text-2xl font-bold">MediLink</h1>
-            <p className="text-sm text-muted-foreground">Welcome, {profile?.full_name}</p>
+            <p className="text-sm text-muted-foreground">Welcome, {profile?.fullName}</p>
           </div>
-          <Button variant="outline" onClick={handleLogout}>
-            <LogOut className="mr-2 h-4 w-4" />
-            Logout
-          </Button>
+          <div className="flex items-center gap-4">
+            <ModeToggle />
+            <Button variant="outline" onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Logout
+            </Button>
+          </div>
+
         </div>
       </header>
 
@@ -99,7 +101,7 @@ const PatientDashboard = () => {
               <CardDescription>View and manage your appointments</CardDescription>
             </CardHeader>
             <CardContent>
-              <BookAppointmentDialog patientId={user?.id!}>
+              <BookAppointmentDialog patientId={user?.id ?? ""}>
                 <Button className="w-full">
                   <Plus className="mr-2 h-4 w-4" />
                   Book New Appointment
@@ -117,7 +119,7 @@ const PatientDashboard = () => {
               <CardDescription>Upload and access your medical documents</CardDescription>
             </CardHeader>
             <CardContent>
-              <UploadReportDialog patientId={user?.id!}>
+              <UploadReportDialog patientId={user?.id ?? ""}>
                 <Button variant="outline" className="w-full">
                   <Plus className="mr-2 h-4 w-4" />
                   Upload New Report
@@ -128,8 +130,8 @@ const PatientDashboard = () => {
         </div>
 
         <div className="space-y-6">
-          <AppointmentList userId={user?.id!} userRole="patient" />
-          <MedicalReportsList userId={user?.id!} userRole="patient" />
+          <AppointmentList userId={user?.id ?? ""} userRole="patient" />
+          <MedicalReportsList userId={user?.id ?? ""} userRole="patient" />
         </div>
       </main>
     </div>

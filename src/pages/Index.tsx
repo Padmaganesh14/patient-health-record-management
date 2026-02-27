@@ -1,39 +1,46 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+
 import { Card, CardContent } from "@/components/ui/card";
 import { ArrowRight, Calendar, FileText, Shield, Users } from "lucide-react";
 import heroImage from "@/assets/hero-medical.jpg";
+import { ModeToggle } from "@/components/mode-toggle";
 
 const Index = () => {
+
   const navigate = useNavigate();
 
   useEffect(() => {
     const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (session) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", session.user.id)
-          .single();
-
+      try {
+        const profile = await api.auth.getProfile() as any;
         if (profile?.role === "patient") {
           navigate("/patient");
         } else if (profile?.role === "doctor") {
           navigate("/doctor");
         }
+      } catch (error) {
+
+        // Not logged in or error, stay on index
       }
     };
 
     checkAuth();
   }, [navigate]);
 
+
   return (
     <div className="min-h-screen">
+      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-10">
+        <div className="container mx-auto px-4 py-4 flex justify-between items-center">
+          <h1 className="text-2xl font-bold">MediLink</h1>
+          <ModeToggle />
+        </div>
+      </header>
       {/* Hero Section */}
+
       <section className="relative overflow-hidden bg-gradient-to-br from-background via-background to-primary/5">
         <div className="container mx-auto px-4 py-20">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
@@ -78,7 +85,7 @@ const Index = () => {
               Everything you need to manage your healthcare journey in one secure platform
             </p>
           </div>
-          
+
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             <Card className="border-2 hover:shadow-lg transition-all">
               <CardContent className="pt-6">

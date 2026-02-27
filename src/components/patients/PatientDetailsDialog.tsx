@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useEffect, useState, useCallback } from "react";
+import { api } from "@/lib/api";
 import {
   Dialog,
   DialogContent,
@@ -28,67 +28,42 @@ const PatientDetailsDialog = ({ patientId, open, onOpenChange }: PatientDetailsD
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
-  useEffect(() => {
-    if (open && patientId) {
-      fetchPatientData();
-    }
-  }, [open, patientId]);
-
-  const fetchPatientData = async () => {
+  const fetchPatientData = useCallback(async () => {
     setLoading(true);
+    try {
+      const [patientData, appointmentsData, reportsData] = await Promise.all([
+        api.auth.getPatientById(patientId),
+        api.appointments.listByPatientId(patientId),
+        api.reports.listByPatientId(patientId),
+      ]);
 
-    const [patientData, appointmentsData, reportsData] = await Promise.all([
-      supabase.from("profiles").select("*").eq("id", patientId).single(),
-      supabase
-        .from("appointments")
-        .select("*")
-        .eq("patient_id", patientId)
-        .order("appointment_date", { ascending: false }),
-      supabase
-        .from("medical_reports")
-        .select("*")
-        .eq("patient_id", patientId)
-        .order("uploaded_at", { ascending: false }),
-    ]);
-
-    if (patientData.error || appointmentsData.error || reportsData.error) {
+      setPatient(patientData);
+      setAppointments(appointmentsData || []);
+      setReports(reportsData || []);
+    } catch (error) {
+      console.error("Failed to fetch patient data:", error);
       toast({
         variant: "destructive",
         title: "Error",
         description: "Failed to load patient details",
       });
-    } else {
-      setPatient(patientData.data);
-      setAppointments(appointmentsData.data || []);
-      setReports(reportsData.data || []);
-    }
 
-    setLoading(false);
-  };
+    } finally {
+      setLoading(false);
+    }
+  }, [patientId, toast]);
+
+
+  useEffect(() => {
+    if (open && patientId) {
+      fetchPatientData();
+    }
+  }, [open, patientId, fetchPatientData]);
 
   const downloadReport = async (fileUrl: string, fileName: string) => {
-    const { data, error } = await supabase.storage
-      .from("medical-reports")
-      .download(fileUrl);
-
-    if (error) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to download report",
-      });
-      return;
-    }
-
-    const url = window.URL.createObjectURL(data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
+    window.open(fileUrl, '_blank');
   };
+
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -121,7 +96,7 @@ const PatientDetailsDialog = ({ patientId, open, onOpenChange }: PatientDetailsD
         ) : (
           <>
             <div className="border rounded-lg p-4 mb-4">
-              <h3 className="font-semibold text-lg mb-2">{patient?.full_name}</h3>
+              <h3 className="font-semibold text-lg mb-2">{patient?.fullName}</h3>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>
                   <span className="text-muted-foreground">Email:</span>{" "}
@@ -135,7 +110,7 @@ const PatientDetailsDialog = ({ patientId, open, onOpenChange }: PatientDetailsD
                 )}
                 <div>
                   <span className="text-muted-foreground">Registered:</span>{" "}
-                  <span>{format(new Date(patient?.created_at), "PPP")}</span>
+                  <span>{patient?.createdAt ? format(new Date(patient.createdAt), "PPP") : "N/A"}</span>
                 </div>
               </div>
             </div>
@@ -153,12 +128,12 @@ const PatientDetailsDialog = ({ patientId, open, onOpenChange }: PatientDetailsD
                   </p>
                 ) : (
                   appointments.map((appointment) => (
-                    <div key={appointment.id} className="border rounded-lg p-4 space-y-2">
+                    <div key={appointment._id} className="border rounded-lg p-4 space-y-2">
                       <div className="flex items-start justify-between">
                         <div className="flex items-center gap-2">
                           <Calendar className="h-4 w-4 text-primary" />
                           <span className="font-medium">
-                            {format(new Date(appointment.appointment_date), "PPP p")}
+                            {format(new Date(appointment.appointmentDate), "PPP p")}
                           </span>
                         </div>
                         <Badge className={getStatusColor(appointment.status)}>
@@ -184,7 +159,7 @@ const PatientDetailsDialog = ({ patientId, open, onOpenChange }: PatientDetailsD
                 ) : (
                   reports.map((report) => (
                     <div
-                      key={report.id}
+                      key={report._id}
                       className="border rounded-lg p-4 flex items-start justify-between"
                     >
                       <div className="flex gap-4">
@@ -195,14 +170,14 @@ const PatientDetailsDialog = ({ patientId, open, onOpenChange }: PatientDetailsD
                             <p className="text-sm text-muted-foreground">{report.description}</p>
                           )}
                           <p className="text-xs text-muted-foreground">
-                            Uploaded {format(new Date(report.uploaded_at), "PPP")}
+                            Uploaded {format(new Date(report.uploadedAt), "PPP")}
                           </p>
                         </div>
                       </div>
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => downloadReport(report.file_url, report.file_name)}
+                        onClick={() => downloadReport(report.fileUrl, report.fileName)}
                       >
                         <Download className="h-4 w-4" />
                       </Button>
@@ -211,6 +186,7 @@ const PatientDetailsDialog = ({ patientId, open, onOpenChange }: PatientDetailsD
                 )}
               </TabsContent>
             </Tabs>
+
           </>
         )}
       </DialogContent>

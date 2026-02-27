@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,14 +42,11 @@ const BookAppointmentDialog = ({ patientId, children }: BookAppointmentDialogPro
 
       setLoading(true);
 
-      const { error } = await supabase.from("appointments").insert({
-        patient_id: patientId,
-        appointment_date: new Date(data.appointmentDate).toISOString(),
+      await api.appointments.create({
+        appointmentDate: new Date(data.appointmentDate).toISOString(),
         reason: data.reason,
         notes: formData.get("notes") as string,
       });
-
-      if (error) throw error;
 
       toast({
         title: "Appointment booked!",
@@ -58,6 +55,7 @@ const BookAppointmentDialog = ({ patientId, children }: BookAppointmentDialogPro
 
       setOpen(false);
       (e.target as HTMLFormElement).reset();
+
     } catch (error) {
       if (error instanceof z.ZodError) {
         toast({

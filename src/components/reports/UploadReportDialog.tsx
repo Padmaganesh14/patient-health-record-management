@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -45,24 +45,21 @@ const UploadReportDialog = ({ patientId, children }: UploadReportDialogProps) =>
 
       setLoading(true);
 
-      const fileExt = fileInput.name.split(".").pop();
-      const fileName = `${patientId}/${Date.now()}.${fileExt}`;
+      // Clean filename for URL safety
+      const safeFileName = fileInput.name.replace(/[^a-zA-Z0-9.]/g, '_');
+      const filePath = `reports/${patientId}/${Date.now()}_${safeFileName}`;
 
-      const { error: uploadError } = await supabase.storage
-        .from("medical-reports")
-        .upload(fileName, fileInput);
+      console.log("Attempting upload to:", filePath);
+      const fileUrl = await api.reports.uploadFile(fileInput, filePath);
+      console.log("File uploaded successfully, URL:", fileUrl);
 
-      if (uploadError) throw uploadError;
-
-      const { error: dbError } = await supabase.from("medical_reports").insert({
-        patient_id: patientId,
+      await api.reports.create({
         title: data.title,
         description: formData.get("description") as string,
-        file_url: fileName,
-        file_name: fileInput.name,
+        fileUrl,
+        fileName: fileInput.name,
       });
 
-      if (dbError) throw dbError;
 
       toast({
         title: "Report uploaded!",
@@ -71,7 +68,9 @@ const UploadReportDialog = ({ patientId, children }: UploadReportDialogProps) =>
 
       setOpen(false);
       (e.target as HTMLFormElement).reset();
+
     } catch (error) {
+      console.error("Upload process failed:", error);
       if (error instanceof z.ZodError) {
         toast({
           variant: "destructive",
@@ -81,8 +80,14 @@ const UploadReportDialog = ({ patientId, children }: UploadReportDialogProps) =>
       } else if (error instanceof Error) {
         toast({
           variant: "destructive",
-          title: "Error",
-          description: error.message,
+          title: "Upload Failed",
+          description: error.message || "An unexpected error occurred during upload.",
+        });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Upload Failed",
+          description: "An unexpected error occurred during upload.",
         });
       }
     } finally {

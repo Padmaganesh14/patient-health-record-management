@@ -1,10 +1,20 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useEffect, useState, useCallback } from "react";
+import { api } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileText, Download } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+
+interface MedicalReport {
+  _id: string;
+  patientId: { fullName: string; email: string };
+  title: string;
+  description?: string;
+  fileUrl: string;
+  fileName: string;
+  uploadedAt: string;
+}
 
 interface MedicalReportsListProps {
   userId: string;
@@ -12,87 +22,35 @@ interface MedicalReportsListProps {
 }
 
 const MedicalReportsList = ({ userId, userRole }: MedicalReportsListProps) => {
-  const [reports, setReports] = useState<any[]>([]);
+  const [reports, setReports] = useState<MedicalReport[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
-  useEffect(() => {
-    fetchReports();
-
-    const channel = supabase
-      .channel("reports-changes")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "medical_reports",
-        },
-        () => {
-          fetchReports();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [userId, userRole]);
-
-  const fetchReports = async () => {
-    let query = supabase
-      .from("medical_reports")
-      .select(`
-        *,
-        patient:profiles!medical_reports_patient_id_fkey(full_name, email)
-      `)
-      .order("uploaded_at", { ascending: false });
-
-    if (userRole === "patient") {
-      query = query.eq("patient_id", userId);
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
+  const fetchReports = useCallback(async () => {
+    try {
+      const data = await api.reports.list();
+      setReports(data || []);
+    } catch (error) {
+      console.error("Failed to fetch reports:", error);
       toast({
         variant: "destructive",
         title: "Error",
         description: "Failed to load medical reports",
       });
-    } else {
-      setReports(data || []);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    fetchReports();
+  }, [fetchReports]);
 
   const downloadReport = async (fileUrl: string, fileName: string) => {
-    const { data, error } = await supabase.storage
-      .from("medical-reports")
-      .download(fileUrl);
-
-    if (error) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to download report",
-      });
-      return;
-    }
-
-    const url = window.URL.createObjectURL(data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
+    // If we have a direct URL, just open it or use fetch to download
+    window.open(fileUrl, '_blank');
   };
 
-  if (loading) {
-    return <div>Loading reports...</div>;
-  }
 
   return (
     <Card>
@@ -106,7 +64,7 @@ const MedicalReportsList = ({ userId, userRole }: MedicalReportsListProps) => {
           <div className="space-y-4">
             {reports.map((report) => (
               <div
-                key={report.id}
+                key={report._id}
                 className="border rounded-lg p-4 flex items-start justify-between hover:shadow-md transition-shadow"
               >
                 <div className="flex gap-4">
@@ -120,23 +78,24 @@ const MedicalReportsList = ({ userId, userRole }: MedicalReportsListProps) => {
                     )}
                     {userRole === "doctor" && (
                       <p className="text-sm">
-                        <span className="font-medium">Patient:</span> {report.patient?.full_name}
+                        <span className="font-medium">Patient:</span> {report.patientId?.fullName}
                       </p>
                     )}
                     <p className="text-xs text-muted-foreground">
-                      Uploaded {format(new Date(report.uploaded_at), "PPP")}
+                      Uploaded {format(new Date(report.uploadedAt), "PPP")}
                     </p>
                   </div>
                 </div>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => downloadReport(report.file_url, report.file_name)}
+                  onClick={() => downloadReport(report.fileUrl, report.fileName)}
                 >
                   <Download className="h-4 w-4" />
                 </Button>
               </div>
             ))}
+
           </div>
         )}
       </CardContent>
